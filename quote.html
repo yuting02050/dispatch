@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap">
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js" charset="utf-8"></script>
-<script src="quote-engine.js?v=1204a"></script>
+<script src="quote-engine.js?v=1204c"></script>
 <style>
 :root{
   --bg:#eef1ed; --surface:#fff; --sunk:#f6f8f5; --ink:#1c2420; --muted:#5b6761; --line:#d3dad4;
@@ -230,6 +230,8 @@ function claudeText() {
         '其他縣市當地 8 小時：小車 4000、大車 5000；花東 9 小時小車 4500、大車 5500。',
         '台北台中台北 10 小時：小車 5500（派 4300）、大車 6500（派 5300）；台北苗栗台北 8 小時：小車 4800、大車 5800。',
         '山區：微山區 +300、深一點 +500、深山 +1000 起，看山區到市區的車程換算。',
+        '起訖加價：包車出發或結束不在正市區每端加 200～300；汐止、龜山、林口、鶯歌每端 +200；淡水每端 +400；阿里山每端 +800（以嘉義到阿里山的包車價為底）（和到貢寮、龍潭等 +300 分開算）。',
+        '折返跑 +500 起：跨一個縣市約 +500、跨兩個縣市約 +1000。',
         '派價：參考既有派價與縣市間距（例：台中到台南小車派 2200、台中到嘉義小車派 2000），長途可用小車 14 元/公里、大車 19 元/公里交叉比對。'].forEach(r => L.push('・' + r));
   return L.join('\n');
 }

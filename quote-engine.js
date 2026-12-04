@@ -15,7 +15,7 @@ const AIRPORTS = { '桃園機場':'桃園','桃機':'桃園','松山機場':'台
 // 常見鄉鎮區 → 縣市（地名 → [縣市, 北北桃小加價, 北北桃大加價]，加價只在北北桃當地包車時用）
 const DISTRICTS = {
   '淡水':'新北','板橋':'新北','新店':'新北','中和':'新北','永和':'新北','三重':'新北','蘆洲':'新北','汐止':'新北','林口':'新北','三峽':'新北','鶯歌':'新北','土城':'新北','樹林':'新北','深坑':'新北','石碇':'新北','坪林':'新北','烏來':'新北','九份':'新北','瑞芳':'新北','平溪':'新北','十分':'新北','金山':'新北','萬里':'新北','野柳':'新北','石門':'新北','三芝':'新北','貢寮':'新北','福隆':'新北','八里':'新北','金瓜石':'新北',
-  '陽明山':'台北','北投':'台北','士林':'台北','內湖':'台北','南港':'台北','信義':'台北','大安':'台北','文山':'台北','北車':'台北','台北車站':'台北',
+  '陽明山':'台北','東湖':'台北','松山':'台北','萬華':'台北','中山':'台北','大同':'台北','天母':'台北','北投':'台北','士林':'台北','內湖':'台北','南港':'台北','信義':'台北','大安':'台北','文山':'台北','北車':'台北','台北車站':'台北',
   '中壢':'桃園','龜山':'桃園','八德':'桃園','大溪':'桃園','龍潭':'桃園','楊梅':'桃園','新屋':'桃園','觀音':'桃園','蘆竹':'桃園','大園':'桃園','平鎮':'桃園','南崁':'桃園','復興':'桃園','角板山':'桃園','小烏來':'桃園','六福村':'新竹',
   '竹北':'新竹','湖口':'新竹','新豐':'新竹','竹東':'新竹','關西':'新竹','新埔':'新竹','北埔':'新竹','峨眉':'新竹','寶山':'新竹','香山':'新竹','內灣':'新竹','綠世界':'新竹',
   '竹南':'苗栗','頭份':'苗栗','苑裡':'苗栗','通霄':'苗栗','後龍':'苗栗','三義':'苗栗','銅鑼':'苗栗','卓蘭':'苗栗','大湖':'苗栗','南庄':'苗栗','南庒':'苗栗','造橋':'苗栗','獅潭':'苗栗',
@@ -46,6 +46,12 @@ const DEFAULT_PLACES = {
   '太魯閣':['花蓮',0.5,300,300],'三地門':['屏東',0.5,500,500],
   '墾丁':['屏東',1.5,1000,1000],'恆春':['屏東',1.5,1000,1000],'後壁湖':['屏東',1.5,1000,1000]
 };
+
+// 起訖加價（包車出發或結束在這些地點，每一端加；頭尾都在就加兩次）：[小車, 大車]
+const DEFAULT_END_ADDS = { '汐止':[200,200], '龜山':[200,200], '林口':[200,200], '鶯歌':[200,200], '淡水':[400,400], '阿里山':[800,800] };
+// 算正市區的鄉鎮區（出發或結束在其他鄉鎮時，會提示可能要加 200～300）
+const URBAN = new Set(['板橋','中和','永和','三重','新莊','蘆洲','新店','土城','樹林','北投','士林','內湖','南港','信義','大安','文山','北車','台北車站','東湖','松山','萬華','中山','大同','天母',
+  '中壢','平鎮','八德','南崁','蘆竹','竹北','豐原','太平','大里','烏日','逢甲','永康','安平','鳳山','左營','前鎮','楠梓','員林','羅東','吉安','七堵']);
 
 // 縣市車程（小時，單程、走高速公路的大概值）
 const EDGES = [
@@ -82,6 +88,12 @@ const DEFAULT_PARAMS = {
 function makeConfig(sheet) {
   const params = Object.assign({}, DEFAULT_PARAMS);
   const places = Object.assign({}, DEFAULT_PLACES);
+  const endAdds = Object.assign({}, DEFAULT_END_ADDS);
+  if (sheet && sheet.endAdds) sheet.endAdds.forEach(p => {
+    const name = String(p[0]||'').trim(); if (!name) return;
+    const n = x => { const v = parseFloat(String(x||'').replace(/,/g,'')); return isNaN(v) ? 0 : v; };
+    endAdds[name] = [n(p[1]), n(p[2])];
+  });
   if (sheet && sheet.params) sheet.params.forEach(p => {
     const v = [p[1],p[2],p[3],p[4]].map(x => { const n = parseFloat(String(x||'').replace(/,/g,'')); return isNaN(n) ? null : n; });
     if (p[0]) params[String(p[0]).trim()] = v;
@@ -98,7 +110,7 @@ function makeConfig(sheet) {
   Object.keys(DISTRICTS).forEach(k => dict.push([k, 'district']));
   COUNTIES.forEach(k => dict.push([k, 'county']));
   dict.sort((a, b) => b[0].length - a[0].length);
-  return { params, places, dict, rulesText: (sheet && sheet.rules) || [] };
+  return { params, places, endAdds, dict, rulesText: (sheet && sheet.rules) || [] };
 }
 
 /* ---------- 地名辨識 ---------- */
@@ -172,7 +184,7 @@ function lunarNewYear(date) {
 }
 function parseTrip(cfg, text, today) {
   const t = norm(text);
-  const res = { type: '包車', places: [], hours: null, date: parseDate(t, today), multiDay: false, days: [] };
+  const res = { type: '包車', places: [], hours: null, date: parseDate(t, today), multiDay: false, days: [], text: t };
   if (/第[一二三四五六七八九十\d]+天|D\d|多日|兩天|三天|二天/.test(t)) res.multiDay = true;
   const hm = t.match(/(\d+(?:\.\d)?)\s*(?:小時|H|h)(?!\s*=?\s*\d+元\/)/); if (hm) res.hours = parseFloat(hm[1]);
   res.places = orderByMarkers(t, extractPlaces(cfg, t));
@@ -201,6 +213,16 @@ function paiFrom(kS, kB, local) {
   return [r100(kS - 1000 - 0.5 * Math.max(0, kS - 6000)), r100(kB - 1000 - 0.5 * Math.max(0, kB - 7000))];
 }
 
+function endAddSteps(cfg, O, E) {
+  const out = { s: 0, b: 0, steps: [], hints: [] };
+  [['出發', O], ['結束', E]].forEach(([w, p]) => {
+    const v = cfg.endAdds[p.name];
+    if (v) { out.s += v[0]; out.b += v[1]; out.steps.push(`${p.name}${w}：+${v[0]}／+${v[1]}`); }
+    else if (p.kind === 'district' && !URBAN.has(p.name)) out.hints.push(`${p.name}${w}`);
+  });
+  return out;
+}
+
 function estimateCharter(cfg, pts) {
   const steps = [], notes = [];
   if (!pts.length) return null;
@@ -208,6 +230,7 @@ function estimateCharter(cfg, pts) {
   const hr = P(cfg, '每小時加價');
   const all = pts;
   let kS, kB, pS, pB;
+  const isEnd = p => p === O || p === E;
   const mountain = all.filter(p => p.kind === 'place' && (p.addS || p.addB));
   const mt = mountain.reduce((m, p) => (p.addS > m.addS ? p : m), { addS: 0, addB: 0 });
 
@@ -240,7 +263,9 @@ function estimateCharter(cfg, pts) {
       steps.push(`異地出結（${O.name}出發、${E.name}結束）：+${v[0]}／+${v[1]}，或改成時間少 ${k.includes('宜') ? 2 : 1} 小時、價格不變`);
     }
     if (mt.addS || mt.addB) { kS += mt.addS; kB += mt.addB; pS += mt.addS; pB += mt.addB; steps.push(`${mt.name} 山區：+${mt.addS}／+${mt.addB}`); }
-    if (/淡水/.test(names)) notes.push('淡水：淡水出發淡水結束近郊 +800；淡水出發台北結束（或反過來）+400 或少 1 小時');
+    const ea = endAddSteps(cfg, O, E);
+    if (ea.s || ea.b) { kS += ea.s; kB += ea.b; pS += ea.s; pB += ea.b; steps.push(`起訖加價（不在正市區）：${ea.steps.join('、')}`); }
+    if (ea.hints.length) notes.push(`${ea.hints.join('、')} 不在正市區，可能要再加 200～300（沒有算進去，請人工確認或用 Claude 估價）`);
     return { kS, kB, pS, pB, steps, notes, local: true };
   }
 
@@ -283,6 +308,9 @@ function estimateCharter(cfg, pts) {
   }
   // 山區
   if (mt.addS || mt.addB) { kS += mt.addS; kB += mt.addB; steps.push(`${mt.name} 山區／偏遠加價：+${mt.addS}／+${mt.addB}（沒有固定價，看車程再調）`); }
+  const ea = endAddSteps(cfg, O, E);
+  if (ea.s || ea.b) { kS += ea.s; kB += ea.b; steps.push(`起訖加價（不在正市區）：${ea.steps.join('、')}`); }
+  if (ea.hints.length) notes.push(`${ea.hints.join('、')} 不在正市區，可能要再加 200～300（沒有算進去，請人工確認或用 Claude 估價）`);
   kS = r100(kS); kB = r100(kB);
   if (kB - kS < 1000) kB = kS + 1000;
   if (T >= 3.5 || all.length >= 5) notes.push('長途或景點多的行程，規則推算比較不準，建議按「複製給 Claude 估價」再確認。');
@@ -294,9 +322,13 @@ function estimatePoint(cfg, pts) {
   if (pts.length < 2) return null;
   const O = pts[0], E = pts[pts.length - 1];
   const steps = [];
-  const h = hoursBetween(O, E); const T = Math.max(0.5, Math.round(h * 4) / 4);
+  // 多點接送：照順序把每一段車程加起來
+  let h = 0; for (let i = 1; i < pts.length; i++) h += hoursBetween(pts[i - 1], pts[i]);
+  const T = Math.max(0.5, Math.round(h * 4) / 4);
   let kS = r100(700 + 1150 * T); let kB = r100(kS * 1.25);
-  steps.push(`${O.name} → ${E.name} 單程約 ${T} 小時：小車 ≈ 700 + 1150×${T} ＝ ${kS}，大車約小車 ×1.25 ＝ ${kB}`);
+  steps.push(`${pts.map(p => p.name).join(' → ')} 車程約 ${T} 小時：小車 ≈ 700 + 1150×${T} ＝ ${kS}，大車約小車 ×1.25 ＝ ${kB}`);
+  const stops = pts.length - 2;
+  if (stops > 0) steps.push(`中途停靠 ${stops} 個點（${pts.slice(1, -1).map(p => p.name).join('、')}），還沒另外加停靠費，請依公司習慣自行加`);
   const mt = pts.filter(p => p.kind === 'place' && p.extraH).map(p => p.name);
   if (mt.length) steps.push(`已含 ${mt.join('、')} 上山的車程`);
   const km = Math.round(T * 85);
@@ -401,12 +433,25 @@ function run(cfg, index, trip, override) {
     if (type === '接送機') out.notes.push('接送機以派價表的機場價格為準，下面推算只是沒有資料時的大概值；桃園=桃園機場、台北=松山、台中=台中機場、高雄=小港可以互相參考。');
   }
   if (out.est) out.notes.push(...out.est.notes);
+  // 折返跑：路線比直接走多繞，或行程寫了「折返」
+  if (pts.length >= 3 && type !== '多日') {
+    const O = pts[0], E = pts[pts.length - 1];
+    let path = 0; for (let i = 1; i < pts.length; i++) path += hoursBetween(pts[i - 1], pts[i]);
+    let direct;
+    if (O.county === E.county) { let far = 0; pts.forEach(p => { far = Math.max(far, hoursBetween(O, p)); }); direct = far * 2; }
+    else direct = hoursBetween(O, E);
+    const extra = path - direct;
+    if (extra >= 0.5 || /折返/.test(trip.text || '')) {
+      const n = Math.max(1, Math.round(extra / 1.2));
+      out.notes.push(`⚠ 可能是折返跑（路線多繞約 ${Math.max(0, Math.round(extra * 10) / 10)} 小時）：折返跑 +500 起，跨一個縣市約 +500、跨兩個縣市約 +1000，這裡建議 +${Math.min(n, 3) * 500}，沒有算進價格，請人工核算或用 Claude 估價。`);
+    }
+  } else if (/折返/.test(trip.text || '')) out.notes.push('⚠ 行程有寫折返跑：+500 起（跨一個縣市約 +500、跨兩個縣市約 +1000），沒有算進價格，請人工核算。');
   const lny = lunarNewYear(trip.date);
   if (lny) out.notes.push(`⚠ 日期在過年加價期間（${lny.start.getMonth()+1}/${lny.start.getDate()}～${lny.end.getMonth()+1}/${lny.end.getDate()}），請參考網站過年價格與派價表的「過年」派價。`);
   out.refs = findRefs(cfg, index, { type }, pts);
   return out;
 }
 
-const API = { makeConfig, parseTrip, run, buildIndex, extractPlaces, hoursBetween, lunarNewYear, DEFAULT_PARAMS, DEFAULT_PLACES };
+const API = { DEFAULT_END_ADDS, makeConfig, parseTrip, run, buildIndex, extractPlaces, hoursBetween, lunarNewYear, DEFAULT_PARAMS, DEFAULT_PLACES };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.QuoteEngine = API;
 })(this);
