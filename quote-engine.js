@@ -395,6 +395,33 @@ function findRefs(cfg, index, trip, pts, limit) {
   return scored.slice(0, limit).map(x => x.g);
 }
 
+
+/* 派價表有「一模一樣」的行程（同起訖、同經過、8 小時）就直接用表上價格 */
+function useExactRef(cfg, index, pts, out) {
+  const O = pts[0], E = pts[pts.length - 1];
+  // 中途是順路經過的縣市（例如 台中→苗栗→台北 的苗栗）視為同一條路線
+  const core = pts.filter((p, i) => i === 0 || i === pts.length - 1 ||
+    !(p.kind === 'county' && O.county !== E.county && hoursBetween(O, p) + hoursBetween(p, E) - hoursBetween(O, E) <= 0.25));
+  const keys = [pts.map(p => p.name).join('>'), core.map(p => p.name).join('>')];
+  const num = v => { const m = String(v || '').replace(/\s/g, '').match(/\d{3,5}/); return m ? +m[0] : null; };
+  const cands = index.filter(g => g.type === '計時包車' && String(g.hours).replace(/\s/g, '') === '8小時' &&
+    !/[（(]/.test(g.place) && keys.includes(g.pts.map(p => p.name).join('>')) &&
+    ((g.cars['大車'] && num(g.cars['大車'].kb)) || (g.cars['小車'] && num(g.cars['小車'].kb))));
+  if (!cands.length) return;
+  const g = cands[0];
+  const B = g.cars['大車'] || {}, S = g.cars['小車'] || {};
+  let kB = num(B.kb), kS = num(S.kb), pB = num(B.pai), pS = num(S.pai);
+  if (kB && !kS) kS = kB - 1000; if (kS && !kB) kB = kS + 1000;
+  if (pB && !pS) pS = pB - 1000; if (pS && !pB) pB = pS + 1000;
+  const e = out.est, old = `小車 ${e.kS}／大車 ${e.kB}`;
+  e.kS = kS; e.kB = kB;
+  if (pS && pB) { e.pS = pS; e.pB = pB; }
+  else { const pf = paiFrom(kS, kB, e.local); e.pS = pf[0]; e.pB = pf[1]; }
+  e.steps.unshift(`✅ 派價表有一模一樣的行程「${g.place}」8 小時：直接用表上價格 小車 ${kS}／大車 ${kB}` + (pS && pB ? `（派 ${pS}／${pB}）` : '') + `。規則推算是 ${old}，僅供參考`);
+  e.exact = g.place;
+  out.table = hoursTable(cfg, e, e.local);
+}
+
 /* ---------- 對外：一次跑完 ---------- */
 function run(cfg, index, trip, override) {
   override = override || {};
@@ -449,6 +476,7 @@ function run(cfg, index, trip, override) {
   const lny = lunarNewYear(trip.date);
   if (lny) out.notes.push(`⚠ 日期在過年加價期間（${lny.start.getMonth()+1}/${lny.start.getDate()}～${lny.end.getMonth()+1}/${lny.end.getDate()}），請參考網站過年價格與派價表的「過年」派價。`);
   out.refs = findRefs(cfg, index, { type }, pts);
+  if (type === '包車' && out.est) useExactRef(cfg, index, pts, out);
   return out;
 }
 
