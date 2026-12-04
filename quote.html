@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>報價推算</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@500&display=swap">
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js" charset="utf-8"></script>
+<script src="quote-engine.js?v=1204a"></script>
+<style>
+:root{
+  --bg:#eef1ed; --surface:#fff; --sunk:#f6f8f5; --ink:#1c2420; --muted:#5b6761; --line:#d3dad4;
+  --accent:#0f6e5c; --accent-ink:#fff; --accent-soft:#dcefe9;
+  --warn:#a3520a; --warn-bg:#fcefdf; --pai:#3d4f8a; --pai-soft:#e4e8f6;
+  --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --bg:#121715; --surface:#1a211e; --sunk:#151b18; --ink:#e4eae6; --muted:#98a49e; --line:#2d3732;
+  --accent:#4cc3a5; --accent-ink:#0b1f1a; --accent-soft:#183a32;
+  --warn:#f0a35a; --warn-bg:#2d2015; --pai:#9fb0ec; --pai-soft:#1f2640; color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.6}
+.wrap{max-width:1100px;margin:0 auto;padding:18px max(14px,env(safe-area-inset-left)) 48px}
+h1{font-size:1.4rem;margin:0}
+.sub{color:var(--muted);font-size:.88rem;margin:2px 0 14px}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.label{font-size:.78rem;font-weight:700;letter-spacing:.08em;color:var(--muted)}
+textarea{width:100%;min-height:150px;resize:vertical;font:inherit;font-size:14px;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.f{display:flex;flex-direction:column;gap:3px;min-width:0}
+.f.wide{grid-column:1/-1}
+.f span{font-size:.75rem;color:var(--muted);font-weight:500}
+.f input,.f select{font:inherit;font-size:.95rem;width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-size:.9rem;border-radius:7px;padding:7px 14px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+button.done{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
+.check{display:flex;gap:6px;align-items:center;font-size:.92rem}
+.status{font-size:.82rem;color:var(--muted)}
+.warn{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:10px 12px;font-size:.88rem}
+.warn ul{margin:4px 0 0;padding-left:18px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:520px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card .car{font-size:.8rem;font-weight:700;color:var(--muted);letter-spacing:.06em}
+.big{font-family:var(--f-mono);font-size:1.9rem;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.2}
+.pai{color:var(--pai);font-family:var(--f-mono);font-size:1rem;margin-top:2px}
+.hide-pai .pai,.hide-pai .paicol{display:none}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.75rem;color:var(--muted);font-weight:700}
+td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;white-space:pre-line}
+td.paicol{color:var(--pai)}
+.steps{margin:0;padding-left:18px;font-size:.88rem}
+.steps li{margin:2px 0}
+.muted{color:var(--muted)}
+.empty{padding:26px 16px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:10px}
+.tag{display:inline-block;font-size:.72rem;border-radius:99px;padding:0 8px;background:var(--accent-soft);color:var(--accent);font-weight:700;margin-right:4px}
+code{font-family:var(--f-mono);font-size:.82rem;background:var(--sunk);padding:1px 5px;border-radius:4px;word-break:break-all}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>報價推算</h1>
+  <p class="sub">貼上行程 → 自動抓地點 → 先查派價表，再依加價規則推算 8 小時價格</p>
+  <div class="grid">
+    <section class="panel">
+      <div class="label">行程（直接貼客人的需求）</div>
+      <textarea id="src" placeholder="例：12/20 台北出發台中結束，去鹿港、彰化，9人"></textarea>
+      <div class="fields">
+        <label class="f"><span>類型</span>
+          <select id="type"><option value="">自動判斷</option><option>包車</option><option>點對點</option><option>接送機</option><option>多日</option></select></label>
+        <label class="f"><span>日期（判斷過年）</span><input id="date" placeholder="例：2/6"></label>
+        <label class="f"><span>出發</span><input id="origin"></label>
+        <label class="f"><span>結束</span><input id="end"></label>
+        <label class="f wide"><span>中途經過（用頓號隔開）</span><input id="via"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="showPai"> 顯示派價推算</label>
+      <div class="row">
+        <button class="primary" id="go">估價</button>
+        <button id="copyClaude">複製給 Claude 估價</button>
+        <button id="clear">清空</button>
+      </div>
+      <p class="status" id="status">資料讀取中…</p>
+    </section>
+    <section id="out" class="panel"><div class="empty">左邊貼上行程後按「估價」</div></section>
+  </div>
+</div>
+<script>
+(function(){
+const LIFF_ID = '2012285713-4L5UFPYA';
+const API_URL = 'https://script.google.com/macros/s/AKfycbya2trDgzIQT6Z6VZ1i0YoOalD7-ucTS9Obm_M5N-M1-VtUU6cqTdtiol_3oHmTjpL1/exec';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt = v => (v == null || v === '' || isNaN(v)) ? '—' : Number(v).toLocaleString('en-US');
+let cfg = QuoteEngine.makeConfig(null), index = [], last = null, trip = null, autoFill = true;
+const st = $('status');
+
+/* 顯示派價：記在這支手機 */
+try { $('showPai').checked = localStorage.getItem('showPai') === '1'; } catch(e) {}
+const applyPai = () => document.documentElement.classList.toggle('hide-pai', !$('showPai').checked);
+applyPai();
+$('showPai').addEventListener('change', () => { try { localStorage.setItem('showPai', $('showPai').checked ? '1' : '0'); } catch(e) {} applyPai(); });
+
+/* 讀資料：LIFF 登入 → 拿 ID token → Apps Script 驗證後回傳派價表與加價規則 */
+async function load() {
+  try {
+    if (/在這裡/.test(LIFF_ID) || /在這裡/.test(API_URL)) throw new Error('還沒填 LIFF ID 或 Apps Script 網址，現在只用內建規則推算（沒有派價表參考）');
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    const idToken = liff.getIDToken();
+    if (!idToken) throw new Error('拿不到 LINE 身分，請到 LINE Developers 的 LIFF 設定勾選 openid');
+    st.textContent = '讀取派價表中…';
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ idToken }) });
+    const j = await res.json();
+    if (!j.ok) {
+      if (j.userId) throw new Error(`${j.error}。請把這組 ID 加到 Apps Script 的 ALLOWED_USERS：${j.userId}`);
+      throw new Error(j.error || '讀取失敗');
+    }
+    cfg = QuoteEngine.makeConfig(j.data);
+    index = QuoteEngine.buildIndex(cfg, j.data.rows);
+    st.textContent = `已讀取派價表 ${j.data.rows.length} 列（${j.data.updatedAt}）`;
+  } catch (e) {
+    st.innerHTML = '<span style="color:var(--warn)">' + esc(e.message || e) + '</span>';
+  }
+}
+load();
+
+/* 貼上時自動解析並填欄位 */
+function parse() {
+  trip = QuoteEngine.parseTrip(cfg, $('src').value);
+  if (!autoFill) return;
+  const ps = trip.places;
+  $('origin').value = ps[0] ? ps[0].name : '';
+  $('end').value = ps.length > 1 ? ps[ps.length - 1].name : (ps[0] ? ps[0].name : '');
+  $('via').value = ps.slice(1, -1).map(p => p.name).join('、');
+  $('type').value = '';
+  if (trip.date) $('date').value = `${trip.date.getMonth() + 1}/${trip.date.getDate()}`;
+}
+let tm;
+$('src').addEventListener('input', () => { autoFill = true; clearTimeout(tm); tm = setTimeout(parse, 250); });
+['origin','end','via','type','date'].forEach(id => $(id).addEventListener('input', () => { autoFill = false; }));
+
+function runNow() {
+  if (!trip) parse();
+  if ($('date').value.trim()) { const d = QuoteEngine.parseTrip(cfg, $('date').value).date; if (d) trip.date = d; }
+  last = QuoteEngine.run(cfg, index, trip, { origin: $('origin').value, end: $('end').value, via: $('via').value, type: $('type').value || '' });
+  render(last);
+}
+$('go').addEventListener('click', runNow);
+
+function priceCell(c) { return c ? `${fmt(c.kb)}` : '—'; }
+function render(o) {
+  const out = $('out');
+  if (!o.pts.length) { out.innerHTML = '<div class="empty">找不到地點，請在「出發／結束」直接填縣市或景點</div>'; return; }
+  let h = `<div class="label">${esc(o.type)}：${o.pts.map(p => esc(p.name)).join(' → ')}</div>`;
+  if (o.notes.length) h += `<div class="warn"><ul>${o.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>`;
+  if (o.type === '多日') {
+    h += '<table><tr><th>每一天（10 小時）</th><th>小車</th><th>大車</th><th class="paicol">派價 小／大</th></tr>' +
+      o.days.map(d => `<tr><td>${esc(d.line)}</td><td class="num">${fmt(d.kS)}</td><td class="num">${fmt(d.kB)}</td><td class="num paicol">${fmt(d.pS)}／${fmt(d.pB)}</td></tr>`).join('') + '</table>';
+    if (o.days.length) {
+      const avgS = Math.round(o.days.reduce((a, d) => a + d.kS, 0) / o.days.length / 100) * 100, avgB = Math.round(o.days.reduce((a, d) => a + d.kB, 0) / o.days.length / 100) * 100;
+      h += `<p class="muted">平均每天：小車 ${fmt(avgS)}、大車 ${fmt(avgB)}（多日價可以接近平均或抓 6500～7500）</p>`;
+    }
+  } else if (o.est) {
+    const e = o.est;
+    const unit = o.type === '包車' ? '8 小時' : '單趟';
+    h += `<div class="cards">
+      <div class="card"><div class="car">小車 5人座 · ${unit}</div><div class="big">${fmt(e.kS)}</div><div class="pai">派價約 ${fmt(e.pS)}</div></div>
+      <div class="card"><div class="car">大車 9人座 · ${unit}</div><div class="big">${fmt(e.kB)}</div><div class="pai">派價約 ${fmt(e.pB)}</div></div></div>`;
+    h += `<div><div class="label">算法</div><ol class="steps">${e.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>`;
+    if (o.table) {
+      h += '<div><div class="label">其他時數（10 小時是參考）</div><table><tr><th>時數</th><th>小車</th><th>大車</th><th class="paicol">派價 小／大</th></tr>' +
+        o.table.map(r => `<tr><td>${r[0]}</td><td class="num">${fmt(r[1])}</td><td class="num">${fmt(r[2])}</td><td class="num paicol">${fmt(r[3])}／${fmt(r[4])}</td></tr>`).join('') +
+        '</table><p class="muted" style="font-size:.8rem;margin:4px 0 0">10 小時＝8 小時＋2 小時時數價；6 小時＝8 小時 −500；單數小時少 1 小時 −200。</p></div>';
+    }
+  }
+  h += '<div><div class="label">派價表參考（最接近的資料）</div>';
+  if (!o.refs.length) h += `<p class="muted">${index.length ? '派價表裡沒有接近的資料' : '還沒讀到派價表'}</p>`;
+  else {
+    h += '<table><tr><th>行程</th><th>時數</th><th>小車</th><th>大車</th><th class="paicol">派價 小／大</th></tr>';
+    o.refs.forEach(g => {
+      const s = g.cars['小車'], b = g.cars['大車'];
+      const special = Object.keys(g.cars).filter(k => k.startsWith('特殊車')).map(k => `${k.replace('特殊車/','')} ${g.cars[k].kb || ''}${g.cars[k].pai ? '／派' + g.cars[k].pai : ''}`).join('、');
+      h += `<tr><td><span class="tag">${esc(g.type)}</span>${g.air ? esc(g.air) + '《—》' : ''}${esc(g.place).replace(/\n/g,'<br>')}${special ? `<br><span class="muted">${esc(special)}</span>` : ''}</td><td>${esc(g.hours)}</td>
+        <td class="num">${esc(s && s.kb || '—')}</td><td class="num">${esc(b && b.kb || '—')}</td>
+        <td class="num paicol">${esc(s && s.pai || '—')}／${esc(b && b.pai || '—')}</td></tr>`;
+    });
+    h += '</table>';
+  }
+  h += '</div>';
+  out.innerHTML = h;
+}
+
+/* 複製給 Claude：行程＋規則＋推算＋參考，貼到 Claude 對話裡估價 */
+function claudeText() {
+  if (!last) runNow();
+  const o = last, showPai = $('showPai').checked;
+  const L = [];
+  L.push('請幫我估這個行程的包車／接送報價。先看參考資料，再依規則推算，說明算法；多日請估每天價格與合計，並檢查司機工時是否合理。' + (showPai ? '也請推算派價（派價以既有派價為準，不要偏高或偏低）。' : ''));
+  L.push('', '【行程】', $('src').value.trim());
+  L.push('', `【程式判斷】類型：${o.type}；路線：${o.pts.map(p => p.name).join(' → ')}`);
+  if (o.est) {
+    L.push(`【程式推算】小車 ${o.type === '包車' ? '8小時' : '單趟'} ${o.est.kS}、大車 ${o.est.kB}` + (showPai ? `；派價約 小${o.est.pS}／大${o.est.pB}` : ''));
+    o.est.steps.forEach(s => L.push('・' + s));
+  }
+  o.days.forEach(d => L.push(`・${d.line}：小車10小時 ${d.kS}、大車 ${d.kB}` + (showPai ? `（派 ${d.pS}／${d.pB}）` : '')));
+  o.notes.forEach(n => L.push('※' + n));
+  if (o.refs.length) {
+    L.push('', '【派價表參考資料】');
+    o.refs.forEach(g => {
+      const parts = Object.entries(g.cars).map(([k, v]) => `${k} 客報${v.kb || '—'}` + (showPai ? ` 派${v.pai || '—'}` : '')).join('；');
+      L.push(`・${g.type}｜${g.air ? g.air + '《—》' : ''}${g.place.replace(/\n/g,' / ')}｜${g.hours || ''}｜${parts.replace(/\n/g,' ')}`);
+    });
+  }
+  L.push('', '【加價規則】');
+  if (cfg.rulesText && cfg.rulesText.length) cfg.rulesText.forEach(r => L.push('・' + r));
+  else ['一般跨一個縣市 +500；小車每小時 400、大車每小時 500。',
+        '8 小時是基準：往上加時間＝時數×時數價；往下每少 2 小時 −500（不分大小車）；單數小時少 1 小時 −200。中長途常用 10 小時當基準。',
+        '同時數大車比小車貴約 1000。包車時數 4、6、8、10 小時。',
+        '北北桃當地 8 小時：小車 3500（派 3000）、大車 4500（派 4000）；台北出發到新竹或宜蘭 +500；桃園出發到九份 +300/+500、基隆 +500、宜蘭 +800。',
+        '異地出結：台北↔桃園 +500 或少 1 小時；台北／桃園↔宜蘭 +700 或少 2 小時；長途異地常用「時間少 2 小時、價格不變」。',
+        '其他縣市當地 8 小時：小車 4000、大車 5000；花東 9 小時小車 4500、大車 5500。',
+        '台北台中台北 10 小時：小車 5500（派 4300）、大車 6500（派 5300）；台北苗栗台北 8 小時：小車 4800、大車 5800。',
+        '山區：微山區 +300、深一點 +500、深山 +1000 起，看山區到市區的車程換算。',
+        '派價：參考既有派價與縣市間距（例：台中到台南小車派 2200、台中到嘉義小車派 2000），長途可用小車 14 元/公里、大車 19 元/公里交叉比對。'].forEach(r => L.push('・' + r));
+  return L.join('\n');
+}
+$('copyClaude').addEventListener('click', async e => {
+  const text = claudeText(); const btn = e.target; let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (err) {
+    const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); try { ok = document.execCommand('copy'); } catch (_) {} ta.remove();
+  }
+  btn.textContent = ok ? '已複製，貼到 Claude' : '請手動選取'; btn.classList.add('done');
+  setTimeout(() => { btn.textContent = '複製給 Claude 估價'; btn.classList.remove('done'); }, 1800);
+});
+$('clear').addEventListener('click', () => { ['src','origin','end','via','date'].forEach(id => $(id).value = ''); $('type').value = ''; trip = null; last = null; autoFill = true; $('out').innerHTML = '<div class="empty">左邊貼上行程後按「估價」</div>'; });
+})();
+</script>
+</body>
+</html>
